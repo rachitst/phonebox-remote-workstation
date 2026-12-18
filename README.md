@@ -23,6 +23,11 @@ an Android phone into a dashboard for your computer. It adds:
   Network, with a tab bar to jump between them.
 * **Setup scripts** that install all of it safely and can be undone.
 
+> [!WARNING]
+> **Anyone on your tailnet who knows the VNC password can see and control your desktop.** VNC passwords are capped
+> at **8 characters**, so the password alone is weak protection: your private Tailscale network is the real boundary.
+> Keep your tailnet to your own devices. See [Security](#security).
+
 > Not affiliated with PhoneBox, Anthropic, Tailscale or GlavSoft. "Claude" and "Claude Code" are Anthropic's
 > trademarks and are used here only to describe what the pages work with.
 
@@ -203,7 +208,8 @@ Other options:
 ### 5. Set the VNC password
 
 Open **TightVNC Service Configuration** (Start menu), go to the **Server** tab and set a **Primary password**, then
-**Apply**. VNC passwords use at most **8 characters**. Until you set one, TightVNC refuses every connection.
+**Apply**. VNC passwords use at most **8 characters**, so anyone on your tailnet who knows yours can see and control the desktop
+(see [Security](#security)). Until you set one, TightVNC refuses every connection.
 
 ### 6. Check the bridge
 
@@ -265,8 +271,10 @@ in a terminal.
 ## Security
 
 > [!WARNING]
-> **Anyone on your tailnet who knows the VNC password can see and control your desktop.** Treat the VNC password like
-> a login: use all 8 characters, don't reuse it, and keep your tailnet to your own devices. If you share your tailnet
+> **Anyone on your tailnet who knows the VNC password can see and control your desktop.** VNC passwords are capped at
+> 8 characters (a limit of the VNC protocol), so they are far weaker than a normal login and can be guessed by a
+> device that can reach port 6080. Tailscale is what keeps everyone else out. Use all 8 characters, don't reuse the
+> password, and keep your tailnet to your own devices. If you share your tailnet
 > with other people, or a device on it is lost, change the VNC password (TightVNC Service Configuration → Server) or
 > use [Tailscale ACLs](https://tailscale.com/kb/1018/acls) to allow only your phone to reach port 6080.
 
