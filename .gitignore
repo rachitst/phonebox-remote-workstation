@@ -1,0 +1,19 @@
+# runtime
+pc/logs/
+logs/
+__pycache__/
+*.pyc
+
+# local backups of a PhoneBox config can contain private data
+phonebox/backups/
+*.backup.json
+
+# installers are downloaded by each user, never committed
+*.msi
+*.exe
+
+# editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

@@ -1,0 +1,131 @@
+"""Install the Remote Workstation layout (layout.json) into PhoneBox on this PC.
+
+    python apply_layout.py --dry          show what would change, change nothing
+    python apply_layout.py                apply (a backup of your current config is saved first)
+    python apply_layout.py --desk-url URL use this Desktop View address instead of the detected one
+
+What it changes, through PhoneBox's local settings API (http://127.0.0.1:8765, this PC only):
+  * pages: the 7 pages from layout.json become your enabled pages. Your other pages are kept, switched off.
+  * shortcuts: the 30 buttons the pages use are added (same id = replaced). Your other shortcuts stay.
+  * display: theme, accent, page bar and font from layout.json.
+Nothing else is touched: Claude Code hooks, rules, pairing, approvals and every other setting stay as they are.
+
+The Desktop page shows http://<this PC's Tailscale IPv4>:6080/desk.html, served by pc/bridge.py.
+"""
+import argparse
+import copy
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+
+API = "http://127.0.0.1:8765/api/settings"
+HERE = os.path.dirname(os.path.abspath(__file__))
+TAILSCALE = r"C:\Program Files\Tailscale\tailscale.exe"
+
+
+def get():
+    with urllib.request.urlopen(API, timeout=10) as r:
+        return json.loads(r.read().decode("utf-8")), r.headers["X-Config-Version"]
+
+
+def put(cfg, ver):
+    body = json.dumps(cfg, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(API, data=body, method="PUT",
+                                 headers={"Content-Type": "application/json", "X-Config-Version": ver})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return r.status
+
+
+def tailscale_ip():
+    exe = TAILSCALE if os.path.exists(TAILSCALE) else "tailscale"
+    try:
+        out = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return next((l.strip() for l in out.splitlines() if l.strip().startswith("100.")), None)
+
+
+def build(cfg, layout, desk_url):
+    new = copy.deepcopy(cfg)
+    pages = copy.deepcopy(layout["pages"])
+    for p in pages:
+        for w in p["widgets"]:
+            o = w.get("options", {})
+            if o.get("url") == "{DESK_URL}":
+                o["url"] = desk_url
+    ours = {p["id"] for p in pages}
+    rest = [p for p in cfg.get("pages", []) if p.get("id") not in ours]
+    for p in rest:
+        p["enabled"] = False
+    new["pages"] = pages + rest
+
+    by_id = {s["id"]: s for s in layout["shortcuts"]}
+    kept = [s for s in cfg.get("shortcuts", []) if s.get("id") not in by_id]
+    new["shortcuts"] = kept + list(by_id.values())
+
+    new.setdefault("display", {}).update(copy.deepcopy(layout.get("display", {})))
+    return new
+
+
+def check(layout):
+    known = {s["id"] for s in layout["shortcuts"]}
+    for p in layout["pages"]:
+        cells = set()
+        for w in p["widgets"]:
+            c = {(x, y) for x in range(w["x"], w["x"] + w["w"]) for y in range(w["y"], w["y"] + w["h"])}
+            assert all(x < 12 and y < 6 for x, y in c), f"{p['id']}/{w['id']} is outside the 12x6 grid"
+            assert not c & cells, f"{p['id']}/{w['id']} overlaps another widget"
+            cells |= c
+            o = w.get("options", {})
+            for i in o.get("ids", []) + ([o["id"]] if w["type"] == "button" else []):
+                assert i in known, f"button {i} on {p['id']} has no shortcut"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dry", action="store_true", help="show the plan, change nothing")
+    ap.add_argument("--desk-url", help="Desktop View address (default: http://<Tailscale IPv4>:6080/desk.html)")
+    args = ap.parse_args()
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    with open(os.path.join(HERE, "layout.json"), encoding="utf-8") as f:
+        layout = json.load(f)
+    check(layout)
+
+    desk_url = args.desk_url
+    if not desk_url:
+        ip = tailscale_ip()
+        if not ip:
+            sys.exit("Could not read this PC's Tailscale address. Is Tailscale running and signed in? "
+                     "Or pass --desk-url http://<address>:6080/desk.html")
+        desk_url = f"http://{ip}:6080/desk.html"
+
+    try:
+        cfg, ver = get()
+    except OSError as e:
+        sys.exit(f"PhoneBox's settings API did not answer at {API} ({e}). Is the PhoneBox agent running?")
+
+    new = build(cfg, layout, desk_url)
+    for p in new["pages"]:
+        if p.get("enabled", True):
+            print(f"{p.get('icon', '')} {p['title']}: " + ", ".join(w["type"] for w in p["widgets"]))
+    print("Desktop View address:", desk_url)
+    if args.dry:
+        print("Dry run: nothing changed.")
+        return
+
+    os.makedirs(os.path.join(HERE, "backups"), exist_ok=True)
+    path = os.path.join(HERE, "backups", time.strftime("config-%Y%m%d-%H%M%S.json"))
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=1)
+    print("Backup of your previous config:", path)
+    print("Saved, HTTP", put(new, ver))
+    print("To undo: python restore_config.py", json.dumps(path))
+
+
+if __name__ == "__main__":
+    main()
