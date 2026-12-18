@@ -6,8 +6,12 @@ Runs websockify (noVNC's WebSocket <-> VNC bridge) so the phone's PhoneBox panel
 - Binds ONLY to this PC's Tailscale address, never 0.0.0.0. Waits for Tailscale, and restarts the bridge when the
   Tailscale address changes or websockify exits.
 - One instance at a time (a loopback lock port).
+- The desk server runs in a Windows job object that ends it when this bridge ends, so stopping the task (or the
+  bridge crashing) always closes port 6080; no server is left behind.
 - Started at sign-in by the scheduled task "PhoneBox Desktop View bridge" (pythonw, no window).
 """
+import ctypes
+import ctypes.wintypes as wt
 import os
 import socket
 import subprocess
@@ -26,6 +30,46 @@ PORT = 6080
 VNC = "127.0.0.1:5900"
 LOCK_PORT = 6089
 NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW
+
+
+class _ExtendedLimits(ctypes.Structure):
+    # JOBOBJECT_EXTENDED_LIMIT_INFORMATION, only the field we set matters; the layout must still be exact
+    _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                ("LimitFlags", wt.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wt.DWORD),
+                ("Affinity", ctypes.c_size_t), ("PriorityClass", wt.DWORD), ("SchedulingClass", wt.DWORD),
+                ("ReadOperationCount", ctypes.c_uint64), ("WriteOperationCount", ctypes.c_uint64),
+                ("OtherOperationCount", ctypes.c_uint64), ("ReadTransferCount", ctypes.c_uint64),
+                ("WriteTransferCount", ctypes.c_uint64), ("OtherTransferCount", ctypes.c_uint64),
+                ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+
+def kill_on_exit_job():
+    """A job object whose processes Windows ends when its last handle closes, i.e. when this bridge exits for any
+    reason (task stopped, crash, sign-out). Returns None if it can't be made; the bridge still works, as before."""
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateJobObjectW.restype = wt.HANDLE
+        k32.SetInformationJobObject.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD]
+        k32.AssignProcessToJobObject.argtypes = [wt.HANDLE, wt.HANDLE]
+        job = k32.CreateJobObjectW(None, None)
+        if not job:
+            return None
+        info = _ExtendedLimits()
+        info.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):  # ExtendedLimitInformation
+            return None
+        return (k32, job)
+    except (OSError, AttributeError):
+        return None
+
+
+def bind_to_job(job, proc):
+    if not job:
+        return False
+    k32, handle = job
+    return bool(k32.AssignProcessToJobObject(handle, wt.HANDLE(int(proc._handle))))
 
 
 def log(msg):
@@ -62,6 +106,7 @@ def main():
     lock.listen(1)
 
     log("bridge starting (python %s)" % sys.version.split()[0])
+    job = kill_on_exit_job()
     env = dict(os.environ, PYTHONPATH=LIBS)
     while True:
         ip = tailscale_ip()
@@ -80,6 +125,8 @@ def main():
         with open(WSLOG, "a", encoding="utf-8") as out:
             proc = subprocess.Popen(cmd, cwd=HERE, env=env, stdout=out, stderr=subprocess.STDOUT,
                                     creationflags=NO_WINDOW)
+            if not bind_to_job(job, proc):
+                log("could not tie the desk server to the bridge; stopping the task may leave it running")
             while True:
                 try:
                     proc.wait(30)  # returns at once if the server exits

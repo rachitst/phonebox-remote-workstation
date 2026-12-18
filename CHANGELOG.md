@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 (2026-12-19)
+
+* **Stopping the bridge task now always closes port 6080.** The desk server runs in a Windows job object that ends it
+  together with the bridge (task stopped, crash or sign-out). Before, it could keep running after the task stopped.
+* The uninstaller also ends a desk server left running by an older version.
+* README: says outright that anyone on the tailnet with the (at most 8-character) VNC password can see and control the
+  desktop, and how to stop Desktop View.
+
 ## 1.0.0 (2026-12-19)
 
 First release.

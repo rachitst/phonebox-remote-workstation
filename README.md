@@ -145,7 +145,7 @@ PhoneBox version: it only needs a Custom HTML widget.
 |---|---|
 | **Reads** | Your screen, keyboard and mouse input (TightVNC, on this PC). This PC's Tailscale address (`tailscale ip -4`). Your PhoneBox settings and version, through the agent's local API on `127.0.0.1:8765`, only when you run `apply_layout.py` or `restore_config.py` |
 | **Stores** | `pc\logs\`: start/stop times and connection times, with the Tailscale addresses of the devices that connected. `phonebox\backups\`: a copy of your PhoneBox config from before the layout (PhoneBox leaves keys and tokens out of what its API returns). **The VNC password is not stored** by this project; TightVNC keeps its own setting |
-| **Sends** | The screen, to your own devices over your Tailscale network; nothing else. No telemetry, no accounts, no other servers. To stop it, run the uninstaller or end the "PhoneBox Desktop View bridge" task |
+| **Sends** | The screen, to your own devices over your Tailscale network; nothing else. No telemetry, no accounts, no other servers. To stop it, run the uninstaller, or end the "PhoneBox Desktop View bridge" task (`Stop-ScheduledTask "PhoneBox Desktop View bridge"`): the desk server ends with the task, and port 6080 closes |
 
 Nothing else changes: Remote Desktop (RDP), your router, antivirus, other firewall rules, PhoneBox pairing, rules and
 hooks are left as they are.
