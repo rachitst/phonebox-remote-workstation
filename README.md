@@ -34,11 +34,12 @@ an Android phone into a dashboard for your computer. It adds:
 - [Features](#features)
 - [How it works](#how-it-works)
 - [What you need](#what-you-need)
+- [What it installs and changes](#what-it-installs-and-changes)
 - [Setup](#setup) (about 30 minutes)
 - [Using it](#using-it)
 - [Security](#security)
 - [Troubleshooting](#troubleshooting)
-- [Uninstall](#uninstall)
+- [Uninstall](#uninstall) (removes all of it)
 - [Project layout](#project-layout)
 - [Contributing](#contributing) · [License](#license)
 
@@ -115,6 +116,21 @@ flowchart LR
 | **Software on the PC** | [PhoneBox](https://github.com/ersinkoc/phonebox) agent, [Tailscale](https://tailscale.com/download), [Python 3](https://www.python.org/downloads/) (tested with 3.14; tick *Add to PATH*), [TightVNC 2.8.91 64-bit](https://www.tightvnc.com/download.php) MSI (download only, the script installs it) |
 | **Software on the phone** | PhoneBox APK ([releases](https://github.com/ersinkoc/phonebox/releases/latest)), Tailscale ([Play Store](https://play.google.com/store/apps/details?id=com.tailscale.ipn)) |
 | **Optional** | [Claude Code](https://docs.claude.com/en/docs/claude-code) for the Claude page |
+
+## What it installs and changes
+
+Read this before you install. Every item is undone by [Uninstall](#uninstall).
+
+| What | Where | Done by | Removed by |
+|---|---|---|---|
+| **TightVNC Server** 2.8.91, as a Windows service that starts with Windows. Listens on `127.0.0.1:5900` only. File transfers and its web viewer are off. Desktop wallpaper is hidden while someone is connected | Program Files, Services | `install-desktop-view.ps1` (it checks GlavSoft's signature first) | Settings → Apps → TightVNC |
+| **One firewall rule**, "PhoneBox Desktop View via Tailscale only (TCP 6080)" (group *PhoneBox Desktop View*): inbound TCP 6080, Tailscale adapter only, from 100.64.0.0/10 only | Windows Defender Firewall | `install-desktop-view.ps1` | `uninstall-desktop-view.ps1` |
+| **One scheduled task**, "PhoneBox Desktop View bridge": runs `pc\bridge.py` at sign-in, as you, not elevated. It serves the viewer and the WebSocket bridge on `<Tailscale IP>:6080` | Task Scheduler | `install-desktop-view.ps1` | `uninstall-desktop-view.ps1` |
+| **Log files** | `pc\logs\` in this folder | the bridge | delete the folder |
+| **Optional: the 7-page layout.** It **replaces your enabled PhoneBox pages** with these 7, switches your other pages off (they are kept, not deleted), and adds or updates 30 shortcuts and a few display settings (theme, tab bar). A backup of your whole PhoneBox config is saved first | PhoneBox settings, `phonebox\backups\` | `apply_layout.py` (try `--dry` first) | `restore_config.py <backup>` |
+
+Nothing else changes: Remote Desktop (RDP), your router, antivirus, other firewall rules, PhoneBox pairing, rules and
+hooks are left as they are.
 
 ## Setup
 
@@ -235,6 +251,12 @@ in a terminal.
 
 ## Security
 
+> [!WARNING]
+> **Anyone on your tailnet who knows the VNC password can see and control your desktop.** Treat the VNC password like
+> a login: use all 8 characters, don't reuse it, and keep your tailnet to your own devices. If you share your tailnet
+> with other people, or a device on it is lost, change the VNC password (TightVNC Service Configuration → Server) or
+> use [Tailscale ACLs](https://tailscale.com/kb/1018/acls) to allow only your phone to reach port 6080.
+
 * **Tailscale is the only way in.** The bridge binds to the Tailscale address only, checks that every client is in
   100.64.0.0/10, and the firewall rule allows only the Tailscale adapter. No router port forwarding, no public ports.
 * **VNC never faces the network:** TightVNC listens on 127.0.0.1 only and has no firewall rule.
@@ -259,7 +281,9 @@ Found a security problem? See [SECURITY.md](SECURITY.md).
 
 ## Uninstall
 
-1. Undo the layout:
+These steps remove everything listed in [What it installs and changes](#what-it-installs-and-changes).
+
+1. Undo the layout (only if you installed it). This puts back the PhoneBox config saved before the layout:
    ```powershell
    python phonebox\restore_config.py phonebox\backups\<file>.json
    ```
@@ -267,7 +291,14 @@ Found a security problem? See [SECURITY.md](SECURITY.md).
    ```powershell
    powershell -ExecutionPolicy Bypass -File pc\uninstall-desktop-view.ps1
    ```
-3. Uninstall TightVNC from **Settings → Apps** if you no longer want it.
+3. Uninstall **TightVNC** from **Settings → Apps**. This also removes its service.
+4. Delete this folder, including `pc\logs\` and `phonebox\backups\`.
+
+To check that nothing is left listening, run this. Neither 5900 nor 6080 should appear:
+
+```powershell
+Get-NetTCPConnection -State Listen -LocalPort 5900,6080 -ErrorAction SilentlyContinue
+```
 
 ## Project layout
 
