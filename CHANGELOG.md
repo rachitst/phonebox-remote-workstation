@@ -14,4 +14,5 @@ First release.
   * Each button lives on one page, and a tab bar switches pages.
   * Every page has its own upright layout.
 * **Install scripts:** `install-desktop-view.ps1` (signature-checked TightVNC, Tailscale-only firewall rule, sign-in task) and `uninstall-desktop-view.ps1`.
-* **Layout tools:** `apply_layout.py` (backup first, `--dry` mode) and `restore_config.py`.
+* **Layout tools:** `apply_layout.py` (backup first, `--dry` mode, refuses untested PhoneBox versions unless `--force`) and `restore_config.py`.
+* **README:** what it installs and changes, what it reads, stores and sends, versions tested, full removal steps, and the tailnet/VNC password warning.

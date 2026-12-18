@@ -129,6 +129,19 @@ Read this before you install. Every item is undone by [Uninstall](#uninstall).
 | **Log files** | `pc\logs\` in this folder | the bridge | delete the folder |
 | **Optional: the 7-page layout.** It **replaces your enabled PhoneBox pages** with these 7, switches your other pages off (they are kept, not deleted), and adds or updates 30 shortcuts and a few display settings (theme, tab bar). A backup of your whole PhoneBox config is saved first | PhoneBox settings, `phonebox\backups\` | `apply_layout.py` (try `--dry` first) | `restore_config.py <backup>` |
 
+**Tested with** PhoneBox 0.11.7 on Windows 10 Pro 22H2 (build 19045), an Android phone (Xiaomi) paired over Wi-Fi,
+Tailscale, Python 3.14 and TightVNC 2.8.91 64-bit. `apply_layout.py` checks PhoneBox's version (`/api/info`) and
+refuses versions it was not tested with unless you pass `--force`. Desktop View itself does not depend on the
+PhoneBox version: it only needs a Custom HTML widget.
+
+### What it reads, stores and sends
+
+| | |
+|---|---|
+| **Reads** | Your screen, keyboard and mouse input (TightVNC, on this PC). This PC's Tailscale address (`tailscale ip -4`). Your PhoneBox settings and version, through the agent's local API on `127.0.0.1:8765`, only when you run `apply_layout.py` or `restore_config.py` |
+| **Stores** | `pc\logs\`: start/stop times and connection times, with the Tailscale addresses of the devices that connected. `phonebox\backups\`: a copy of your PhoneBox config from before the layout (PhoneBox leaves keys and tokens out of what its API returns). **The VNC password is not stored** by this project; TightVNC keeps its own setting |
+| **Sends** | The screen, to your own devices over your Tailscale network; nothing else. No telemetry, no accounts, no other servers. To stop it, run the uninstaller or end the "PhoneBox Desktop View bridge" task |
+
 Nothing else changes: Remote Desktop (RDP), your router, antivirus, other firewall rules, PhoneBox pairing, rules and
 hooks are left as they are.
 

@@ -3,6 +3,7 @@
     python apply_layout.py --dry          show what would change, change nothing
     python apply_layout.py                apply (a backup of your current config is saved first)
     python apply_layout.py --desk-url URL use this Desktop View address instead of the detected one
+    python apply_layout.py --force        also on a PhoneBox version this layout was not tested with
 
 What it changes, through PhoneBox's local settings API (http://127.0.0.1:8765, this PC only):
   * pages: the 7 pages from layout.json become your enabled pages. Your other pages are kept, switched off.
@@ -22,6 +23,9 @@ import time
 import urllib.request
 
 API = "http://127.0.0.1:8765/api/settings"
+INFO = "http://127.0.0.1:8765/api/info"
+# /api/settings follows the panel and can change between PhoneBox versions, so only these are applied without --force.
+TESTED_VERSIONS = {"0.11.7"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 TAILSCALE = r"C:\Program Files\Tailscale\tailscale.exe"
 
@@ -37,6 +41,11 @@ def put(cfg, ver):
                                  headers={"Content-Type": "application/json", "X-Config-Version": ver})
     with urllib.request.urlopen(req, timeout=15) as r:
         return r.status
+
+
+def phonebox_version():
+    with urllib.request.urlopen(INFO, timeout=10) as r:
+        return json.load(r).get("version", "")
 
 
 def tailscale_ip():
@@ -88,6 +97,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dry", action="store_true", help="show the plan, change nothing")
     ap.add_argument("--desk-url", help="Desktop View address (default: http://<Tailscale IPv4>:6080/desk.html)")
+    ap.add_argument("--force", action="store_true", help="apply even on an untested PhoneBox version")
     args = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -103,6 +113,18 @@ def main():
             sys.exit("Could not read this PC's Tailscale address. Is Tailscale running and signed in? "
                      "Or pass --desk-url http://<address>:6080/desk.html")
         desk_url = f"http://{ip}:6080/desk.html"
+
+    try:
+        version = phonebox_version()
+    except OSError as e:
+        sys.exit(f"PhoneBox's agent did not answer at {INFO} ({e}). Is the PhoneBox agent running?")
+    if version not in TESTED_VERSIONS:
+        note = (f"PhoneBox {version or '(unknown version)'} is not a version this layout was tested with "
+                f"({', '.join(sorted(TESTED_VERSIONS))}).")
+        if not (args.force or args.dry):
+            sys.exit(note + " Try --dry first, then --force to apply anyway (a backup is still saved).")
+        print("Note:", note)
+    print("PhoneBox", version)
 
     try:
         cfg, ver = get()
