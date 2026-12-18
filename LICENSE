@@ -19,8 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----------------------------------------------------------------------------
-This license covers the files written for this project. Bundled third-party
-code in pc/noVNC/ and pc/websockify-src/ keeps its own license (MPL-2.0 and
-LGPL-3.0); see THIRD_PARTY_NOTICES.md.
