@@ -7,7 +7,10 @@ outlive the listener when it restarts. This uses websockify's own threaded serve
   - closes idle HTTP keep-alive connections after 20 s (a WebSocket session has no idle limit);
   - serves files only (no directory listings);
   - answers only Tailscale (100.64.0.0/10) and loopback clients, in addition to the Windows Firewall rule;
-  - sends no WebSocket heartbeat (websockify's ping can break a busy session; see HEARTBEAT_SECONDS).
+  - sends no WebSocket heartbeat (websockify's ping can break a busy session; see HEARTBEAT_SECONDS);
+  - POST /pb/page/next and /pb/page/prev (the Desktop View's page buttons) ask the PhoneBox agent on this PC
+    (127.0.0.1:8765/api/goto/next|prev) to turn the phone's page. Nothing else reaches the agent. The request must
+    carry X-PhoneBox-Desk: 1, which another web page cannot send here without a CORS preflight this server never answers.
 
 Usage: desk_server.py <listen-ip> <port> <web-dir> <vnc-host:port>
 """
@@ -15,6 +18,7 @@ import ipaddress
 import logging
 import os
 import sys
+import urllib.request
 
 from websockify.websocketproxy import LibProxyServer, ProxyRequestHandler
 
@@ -24,6 +28,8 @@ IDLE_HTTP_SECONDS = 20
 # fires while a large update is still flushing raises ValueError and ends the session (read from its code; a precaution).
 # Tailscale keeps its own tunnel alive, and noVNC traffic is never idle for long while the view is open.
 HEARTBEAT_SECONDS = 0
+AGENT = "http://127.0.0.1:8765"
+PAGE_STEPS = {"/pb/page/next": "/api/goto/next", "/pb/page/prev": "/api/goto/prev"}
 
 
 class DeskHandler(ProxyRequestHandler):
@@ -38,6 +44,21 @@ class DeskHandler(ProxyRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cache-Control", "no-cache")  # revalidate (cheap 304s) so viewer updates reach the phone
         super().end_headers()
+
+    def do_POST(self):
+        target = PAGE_STEPS.get(self.path.split("?", 1)[0])
+        if not target or self.headers.get("X-PhoneBox-Desk") != "1":
+            self.send_error(404)
+            return
+        ok = False
+        try:
+            with urllib.request.urlopen(urllib.request.Request(AGENT + target, data=b"", method="POST"), timeout=3) as r:
+                ok = r.status < 300
+        except Exception as e:
+            logging.getLogger("desk").warning("page step %s failed: %s", target, e)
+        self.send_response(204 if ok else 502)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def log_error(self, format, *args):
         if args and isinstance(args[0], TimeoutError):

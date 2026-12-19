@@ -65,11 +65,11 @@ Taken on a phone-sized screen (851 × 392, landscape). Every page also has its o
 | Page | What it does |
 |---|---|
 | 🤖 **Claude** (home) | Claude Code sessions (tap one to read its recent steps and chat), 5-hour and weekly quota rings, open Claude / VS Code / Terminal, Esc, and one-tap prompts: Continue, Review diff, Fix tests, Explain error |
-| 🖥️ **Desktop** | Live PC screen. Touch to click, drag, scroll and zoom. Key bar with the phone keyboard, one-tap modifiers, Esc, Tab, arrows, Enter, Backspace, Delete. **More:** picture quality (Low data / Balanced / Sharp), Fit or 1:1, Big picture, clipboard, connect/disconnect. 12 window keys beside it: Switch, Task view, Show desktop, Maximize, Snap ◀ ▶, Copy, Paste, Undo, Clip history, virtual desktop ◀ ▶ |
-| 🕹️ **Remote** | Trackpad, keyboard and clipboard history, for when you are in the same room as the PC |
+| 🖥️ **Desktop** | Live PC screen across the whole page. **Touch** (tap, drag, scroll, zoom on the picture) or **Joystick** mode (a stick moves the pointer, with Click, Right, Double, Hold to drag or select, and scroll buttons; Slow / Normal / Fast). Key bar with the phone keyboard, one-tap modifiers, Esc, Tab, arrows, Enter, Backspace, Delete. **More:** picture quality (Low data / Balanced / Sharp), Fit or 1:1, Big picture, clipboard, connect/disconnect. **Drawer** (the › tab on the left edge): Switch, Task view, Show desktop, Maximize, Snap ◀ ▶, virtual desktop ◀ ▶, Copy, Paste, Undo, Clip history, Reconnect, Reload page, previous / next page |
+| 🕹️ **Remote** (hidden at first) | Trackpad, keyboard and clipboard history, for when you are in the same room as the PC. The **Remote page** button on the PC page shows or hides it |
 | 🎵 **Media** | Now playing, volume, microphone, Mute, Windows voice typing |
 | 🍅 **Focus** | Pomodoro timer, clock, daily checklist, calendar, notes, focus minutes for the last 7 days |
-| 📊 **PC** | CPU, GPU, RAM, disk, app time today, busiest programs, and Task Manager / Files / Settings / Snip / GitHub / Calculator / Screen off / Lock |
+| 📊 **PC** | CPU, GPU, RAM, disk, app time today, busiest programs, and Task Manager / Files / Settings / Snip / GitHub / Calculator / Screen off / Lock / **Reload Desktop** / **Remote page** |
 | 🌐 **Network** | Download/upload speed, ping, Wi-Fi and IP addresses, battery and power plan |
 
 Also from PhoneBox itself, kept working:
@@ -260,7 +260,11 @@ in a terminal.
 
 | Do this | How |
 |---|---|
-| Change page | Tap a name in the bottom tab bar, swipe, or press the phone's volume keys |
+| Change page | Touch the dots at the bottom: the tab bar opens for 5 s, tap a name. Or swipe, or press the phone's volume keys |
+| Desktop stuck on *Web page not available* | Press **Reload Desktop** on the PC page (the page loads once and never retries by itself) |
+| Use a joystick instead of touch | Desktop: open the drawer (› on the left edge) → **Control → Joystick**. Pick the speed under **Joystick speed** |
+| Window shortcuts | Desktop drawer: Switch, Task view, Show desktop, snaps, virtual desktops, Copy / Paste / Undo, Clip history |
+| Show or hide the Remote page | **Remote page** on the PC page |
 | Click / right-click / scroll on the PC | Tap / two-finger tap / two-finger drag on the Desktop picture |
 | Ctrl + A (or any shortcut) | Tap **Ctrl** once (it lights up), then press **A**. It releases itself. Tap twice to lock it on, and a third tap releases it |
 | Type | ⌨ opens the phone keyboard |
@@ -293,6 +297,7 @@ Found a security problem? See [SECURITY.md](SECURITY.md).
 
 | Problem | Fix |
 |---|---|
+| Desktop shows *Web page not available* | The phone's Tailscale was off (or the PC asleep) when the page loaded. Turn Tailscale on, then press **Reload Desktop** on the PC page |
 | Desktop shows *Failed to connect* | Is Tailscale on for both devices? Is the bridge task running (`Get-ScheduledTask "PhoneBox Desktop View bridge"`)? Check `pc\logs\bridge.log` |
 | Password rejected | Re-set the Primary password in TightVNC Service Configuration (8 characters at most) |
 | Picture is slow on mobile data | **More → Picture → Low data** |
@@ -327,13 +332,15 @@ Get-NetTCPConnection -State Listen -LocalPort 5900,6080 -ErrorAction SilentlyCon
 phonebox-remote-workstation/
 ├── pc/
 │   ├── bridge.py                  # keeps the Desktop View server running (sign-in task)
-│   ├── desk_server.py             # Tailscale-only WebSocket bridge + viewer web server
+│   ├── desk_server.py             # Tailscale-only WebSocket bridge + viewer web server (+ page buttons)
+│   ├── reload_desk.py             # "Reload Desktop" button: makes the phone load Desktop View again
+│   ├── toggle_page.py             # "Remote page" button: shows or hides a page from the phone
 │   ├── install-desktop-view.ps1   # one-time admin setup (TightVNC, firewall rule, sign-in task)
 │   ├── uninstall-desktop-view.ps1
 │   ├── noVNC/                     # noVNC 1.7.0 (MPL-2.0) + desk.html / desk.js (the touch viewer)
 │   └── websockify-src/            # websockify 0.13.0 (LGPL-3.0)
 ├── phonebox/
-│   ├── layout.json                # the 7 pages and their 30 buttons
+│   ├── layout.json                # the 7 pages (Remote hidden at first) and their 32 buttons
 │   ├── apply_layout.py            # installs the layout (with a backup)
 │   └── restore_config.py          # puts a backup back
 └── docs/screenshots/

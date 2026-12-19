@@ -1,6 +1,6 @@
 {
   "about": "PhoneBox Remote Workstation layout: 7 pages, one home per button. Apply with apply_layout.py.",
-  "version": 1,
+  "version": "1.1.0",
   "display": {
     "theme": "slate",
     "accent": "#22d3ee",
@@ -9,7 +9,7 @@
       "font": "condensed",
       "fontScale": 95
     },
-    "pageBar": "bar",
+    "pageBar": "auto",
     "pageBarSide": "bottom"
   },
   "shortcuts": [
@@ -300,6 +300,26 @@
       "args": "esc",
       "toggle": false,
       "subPageHold": false
+    },
+    {
+      "id": "k-reloaddesk",
+      "label": "Reload Desktop",
+      "icon": "🔄",
+      "color": "#0e7490",
+      "cmd": "{PYTHONW}",
+      "args": "-I {PC_DIR}\\reload_desk.py",
+      "toggle": false,
+      "subPageHold": false
+    },
+    {
+      "id": "k-remotepage",
+      "label": "Remote page",
+      "icon": "🕹️",
+      "color": "#7c3aed",
+      "cmd": "{PYTHONW}",
+      "args": "-I {PC_DIR}\\toggle_page.py remote",
+      "toggle": false,
+      "subPageHold": false
     }
   ],
   "pages": [
@@ -404,7 +424,7 @@
           "type": "html",
           "x": 0,
           "y": 0,
-          "w": 8,
+          "w": 12,
           "h": 6,
           "options": {
             "url": "{DESK_URL}",
@@ -415,38 +435,7 @@
             "x": 0,
             "y": 0,
             "w": 6,
-            "h": 6
-          }
-        },
-        {
-          "id": "dv-keys",
-          "type": "shortcuts",
-          "x": 8,
-          "y": 0,
-          "w": 4,
-          "h": 6,
-          "options": {
-            "columns": 3,
-            "ids": [
-              "k-alttab",
-              "k-taskview",
-              "k-desktop",
-              "k-max",
-              "k-snapl",
-              "k-snapr",
-              "k-copy",
-              "k-paste",
-              "k-undo",
-              "k-cliphist",
-              "k-deskl",
-              "k-deskr"
-            ]
-          },
-          "upright": {
-            "x": 0,
-            "y": 6,
-            "w": 6,
-            "h": 6
+            "h": 12
           }
         }
       ],
@@ -456,7 +445,7 @@
       "id": "remote",
       "title": "Remote",
       "icon": "🕹️",
-      "enabled": true,
+      "enabled": false,
       "widgets": [
         {
           "id": "rm-trackpad",
@@ -865,7 +854,7 @@
           "w": 4,
           "h": 4,
           "options": {
-            "columns": 2,
+            "columns": 4,
             "ids": [
               "taskmgr",
               "explorer",
@@ -874,7 +863,9 @@
               "browser",
               "calc",
               "monitoroff",
-              "lock"
+              "lock",
+              "k-reloaddesk",
+              "k-remotepage"
             ]
           },
           "upright": {

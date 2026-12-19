@@ -57,8 +57,15 @@ def tailscale_ip():
     return next((l.strip() for l in out.splitlines() if l.strip().startswith("100.")), None)
 
 
+def pythonw():
+    """pythonw.exe next to the Python running this script (no console window for the PC-side buttons)."""
+    w = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    return w if os.path.exists(w) else "pythonw.exe"
+
+
 def build(cfg, layout, desk_url):
     new = copy.deepcopy(cfg)
+    pc_dir = os.path.normpath(os.path.join(HERE, "..", "pc"))
     pages = copy.deepcopy(layout["pages"])
     for p in pages:
         for w in p["widgets"]:
@@ -71,7 +78,11 @@ def build(cfg, layout, desk_url):
         p["enabled"] = False
     new["pages"] = pages + rest
 
-    by_id = {s["id"]: s for s in layout["shortcuts"]}
+    by_id = {s["id"]: copy.deepcopy(s) for s in layout["shortcuts"]}
+    for s in by_id.values():  # the Reload Desktop and Remote page buttons run scripts in this repository's pc folder
+        for k in ("cmd", "args"):
+            if isinstance(s.get(k), str):
+                s[k] = s[k].replace("{PYTHONW}", pythonw()).replace("{PC_DIR}", pc_dir)
     kept = [s for s in cfg.get("shortcuts", []) if s.get("id") not in by_id]
     new["shortcuts"] = kept + list(by_id.values())
 
