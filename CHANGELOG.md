@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (2026-12-21)
 
 * **Desktop View on Ubuntu with Wayland** (Ubuntu 25.10 and later have no Xorg session): GNOME Remote Desktop (RDP)
   → guacd on `127.0.0.1:4822` → `pc/linux/desk_rdp_server.py` (viewer + WebSocket tunnel on the Tailscale address
