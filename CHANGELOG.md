@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+* **Desktop View on Ubuntu with Wayland** (Ubuntu 25.10 and later have no Xorg session): GNOME Remote Desktop (RDP)
+  → guacd on `127.0.0.1:4822` → `pc/linux/desk_rdp_server.py` (viewer + WebSocket tunnel on the Tailscale address
+  only, port 6080) → a touch viewer built on guacamole-common-js 1.6.0 (`pc/linux/web/`).
+  * Same controls as the Windows viewer: touch or joystick (Click, Right, Double, Hold, scroll; Slow / Normal / Fast),
+    key bar with one-tap Ctrl/Alt/Shift/Super, drawer with GNOME shortcuts, picture presets, Fit or 1:1, clipboard,
+    page buttons. Pauses off screen and reconnects by itself.
+  * Asks for the Desktop Sharing login when it connects and keeps it in page memory only; a wrong login brings the
+    sign-in card back at once. GNOME allows one viewer at a time; a viewer that another device took over waits for
+    Retry instead of taking the desktop back by itself.
+  * GNOME ends Desktop Sharing while the PC is locked: the viewer asks the server (`GET /pb/locked`), says *The PC is
+    locked* and reconnects by itself after the unlock, instead of showing a blank page. The server allows only Tailscale and loopback clients, the same origin and the
+    `guacamole` subprotocol, at most 2 tunnels, and forwards only input/clipboard instructions to guacd.
+  * `install-desktop-view.sh` picks the route by session type (Wayland: RDP + guacd; Xorg: x11vnc as before) and checks
+    GNOME's RDP settings without showing the login. `uninstall-desktop-view.sh` also removes `phonebox-guacd`.
+  * `pc/linux/guacd-1.6.0-freerdp3-postconnect.patch`: guacamole-server 1.6.0 crashed with FreeRDP 3.33 (GDI set up
+    before FreeRDP 3 creates its caches); the patch moves that setup to PostConnect.
+* **Ubuntu buttons fixed** (`layout-linux.json`): Terminal opens Ptyxis (Ubuntu 26.04's terminal), Monitor opens
+  Resources, Mic mute uses `wpctl`, Claude Code opens in a new Ptyxis window.
+
 ## 1.2.0 (2026-12-21)
 
 * **Ubuntu support.** `apply_layout.py` installs the same 7 pages on Linux, with Ubuntu (GNOME) programs and keys on the

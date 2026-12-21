@@ -1,0 +1,78 @@
+Fix for guacamole-server 1.6.0 with FreeRDP 3.x (tested with 3.33.1 on Ubuntu 26.04): guacd's RDP process
+crashed (SIGSEGV in gdi_init_ex) before connecting, because FreeRDP 3 creates the context's caches after the
+PreConnect callback, where guacd calls gdi_init(). This moves the GDI setup into a PostConnect callback, as
+FreeRDP 3's own clients do. Channel loading stays in PreConnect.
+
+Apply in the unpacked guacamole-server-1.6.0 folder before ./configure:
+  patch -p1 < guacd-1.6.0-freerdp3-postconnect.patch
+
+Modified from Apache Guacamole (guacamole-server), Apache License 2.0.
+
+--- a/src/protocols/rdp/rdp.c
++++ b/src/protocols/rdp/rdp.c
+@@ -166,7 +166,6 @@
+ static BOOL rdp_freerdp_pre_connect(freerdp* instance) {
+ 
+     rdpContext* context = GUAC_RDP_CONTEXT(instance);
+-    rdpGraphics* graphics = context->graphics;
+ 
+     guac_client* client = ((rdp_freerdp_context*) context)->client;
+     guac_rdp_client* rdp_client = (guac_rdp_client*) client->data;
+@@ -192,6 +191,34 @@
+ 
+     }
+ 
++
++    /*
++     * If the freerdp instance does not have a LoadChannels callback for
++     * loading plugins we use the PreConnect callback to load plugins instead.
++     */
++    #ifndef RDP_INST_HAS_LOAD_CHANNELS
++        rdp_freerdp_load_channels(instance);
++    #endif
++
++    return TRUE;
++}
++
++/**
++ * Callback invoked by FreeRDP once the connection is established. FreeRDP 3
++ * creates the context's caches during connection, after PreConnect, so the
++ * internal GDI (which registers cache callbacks) must be initialized here.
++ *
++ * @param instance
++ *     The FreeRDP instance that has just connected.
++ *
++ * @return
++ *     TRUE if the GDI was initialized successfully, FALSE otherwise.
++ */
++static BOOL rdp_freerdp_post_connect(freerdp* instance) {
++
++    rdpContext* context = GUAC_RDP_CONTEXT(instance);
++    rdpGraphics* graphics = context->graphics;
++
+     /* Init FreeRDP internal GDI implementation */
+     if (!gdi_init(instance, guac_rdp_get_native_pixel_format(FALSE)))
+         return FALSE;
+@@ -220,14 +247,6 @@
+     GUAC_RDP_CONTEXT(instance)->update->SurfaceFrameMarker = guac_rdp_gdi_surface_frame_marker;
+     GUAC_RDP_CONTEXT(instance)->update->altsec->FrameMarker = guac_rdp_gdi_frame_marker;
+ 
+-    /*
+-     * If the freerdp instance does not have a LoadChannels callback for
+-     * loading plugins we use the PreConnect callback to load plugins instead.
+-     */
+-    #ifndef RDP_INST_HAS_LOAD_CHANNELS
+-        rdp_freerdp_load_channels(instance);
+-    #endif
+-
+     return TRUE;
+ }
+ 
+@@ -549,6 +568,7 @@
+         rdp_inst->LoadChannels = rdp_freerdp_load_channels;
+     #endif
+     rdp_inst->PreConnect = rdp_freerdp_pre_connect;
++    rdp_inst->PostConnect = rdp_freerdp_post_connect;
+     rdp_inst->Authenticate = rdp_freerdp_authenticate;
+ 
+ #ifdef HAVE_FREERDP_VERIFYCERTIFICATEEX

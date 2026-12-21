@@ -263,17 +263,52 @@ page overview's computer row. Each PC has its own PhoneBox, so each gets the lay
 
 1. Install Tailscale and PhoneBox (`setup.sh`, as yourself; no adb), turn on Wi-Fi in PhoneBox's settings and pair
    each phone with its pairing QR code.
-2. Desktop View (optional; needs **Ubuntu on Xorg**):
-   ```sh
-   sudo apt install x11vnc
-   x11vnc -storepasswd
-   ./pc/linux/install-desktop-view.sh
-   ```
-   It runs x11vnc on `127.0.0.1:5900` only and the viewer on the Tailscale address only, as systemd user services
-   (`phonebox-vnc`, `phonebox-desk`). `pc/linux/uninstall-desktop-view.sh` removes them.
+2. Desktop View (optional). Ubuntu 25.10 and later run GNOME on Wayland only, so it uses GNOME's own RDP server:
+   * **Turn on Desktop Sharing** in Settings → System → Remote Desktop, with **Remote Control** on, and set its
+     **Login Details** (username and password). The phone asks for these when Desktop View connects and keeps them in
+     the page's memory only; nothing stores them on disk.
+   * **Build guacd** (Apache Guacamole's RDP proxy; Ubuntu does not package it). Download `guacamole-server-1.6.0.tar.gz`
+     from [guacamole.apache.org](https://guacamole.apache.org/releases/1.6.0/) and check its `.sha256` and `.asc`
+     signature, then, in the unpacked folder:
+     ```sh
+     sudo apt install build-essential freerdp3-dev libcairo2-dev libjpeg-turbo8-dev libpng-dev uuid-dev \
+                      libssl-dev libwebp-dev
+     patch -p1 < ~/phonebox-remote-workstation/pc/linux/guacd-1.6.0-freerdp3-postconnect.patch
+     ./configure CFLAGS="-O2 -Wno-error -Wno-deprecated-declarations" --prefix=/usr/local --with-rdp \
+         --without-vnc --without-ssh --without-telnet --disable-kubernetes --disable-guacenc --without-terminal \
+         --without-pango --without-pulse --without-vorbis --with-freerdp-plugin-dir=/usr/local/lib/freerdp3
+     make && sudo make install && sudo ldconfig
+     ```
+     `./configure` must list **RDP** as enabled. The patch is needed with FreeRDP 3 (without it guacd's RDP process
+     crashes before connecting); the two `-W` flags are for glibc 2.43 and FreeRDP 3.33's deprecation warnings.
+   * **Give RDP a certificate** (GNOME needs one; it never leaves this PC):
+     ```sh
+     d=~/.local/share/gnome-remote-desktop; mkdir -p "$d"
+     openssl req -new -newkey rsa:3072 -days 3650 -nodes -x509 -subj "/CN=$(hostname) GNOME Remote Desktop" \
+         -keyout "$d/rdp-tls.key" -out "$d/rdp-tls.crt" && chmod 600 "$d/rdp-tls.key"
+     grdctl rdp set-tls-cert "$d/rdp-tls.crt"; grdctl rdp set-tls-key "$d/rdp-tls.key"; grdctl rdp disable-view-only
+     ```
+   * **Install it:** `./pc/linux/install-desktop-view.sh` (as yourself). It checks all of the above, then runs guacd on
+     `127.0.0.1:4822` and the viewer on the Tailscale address only, port 6080, as systemd user services
+     (`phonebox-guacd`, `phonebox-desk`). With ufw on, allow only the viewer, only from Tailscale:
+     `sudo ufw allow in on tailscale0 to any port 6080 proto tcp`. Never allow 3389 or 4822: guacd reaches GNOME's
+     RDP server on `127.0.0.1:3389`, where it skips the certificate check (self-signed, this PC only).
+   * The viewer has the same controls as on Windows: touch or joystick, the key bar with one-tap Ctrl/Alt/Shift/Super,
+     the drawer (GNOME shortcuts: Switch, Overview, Show desktop, Maximize, Snap, virtual desktops, Copy/Paste/Undo,
+     Screenshot), Low data / Balanced / Sharp, Fit or 1:1, clipboard, and page buttons. It pauses off screen and
+     reconnects by itself. GNOME takes one viewer at a time: opening Desktop View on a second phone takes it over, and
+     the first one says so and waits (Retry takes it back) instead of taking it back by itself.
+   * **Locked PC:** GNOME ends Desktop Sharing when the PC locks and refuses it until you unlock it at the PC, so the
+     phone cannot show or unlock the lock screen. The viewer says *The PC is locked* and reconnects by itself after
+     the unlock. Sleep is off (Settings → Power) so the PC stays reachable.
+   * On an **Xorg** session the installer uses the older route instead: `sudo apt install x11vnc`,
+     `x11vnc -storepasswd`, then the same script (x11vnc on `127.0.0.1:5900` + noVNC, services `phonebox-vnc`,
+     `phonebox-desk`).
+   * `pc/linux/uninstall-desktop-view.sh` removes the services (either route).
 3. The layout: `python3 phonebox/apply_layout.py --dry`, then without `--dry`. On Linux it uses
-   `phonebox/layout-linux.json`: GNOME Terminal, Files, System Monitor, Settings, Screenshot, Overview, virtual desktops
-   with Ctrl+Alt+arrows, mic mute with `pactl`, and Linux commands on the Network page.
+   `phonebox/layout-linux.json`: Ptyxis (Ubuntu's terminal), Files, Resources (system monitor), Settings, Screenshot,
+   Overview, virtual desktops with Ctrl+Alt+arrows, mic mute with `wpctl`, Claude Code in a new Ptyxis window, and Linux
+   commands on the Network page.
 4. Claude Code questions: in PhoneBox's settings turn on **Claude Code permission prompts** (Install hook) and **Answer
    Claude Code's questions on the phone**, then start a new `claude` session.
 
@@ -347,6 +382,10 @@ To check that nothing is left listening, run this. Neither 5900 nor 6080 should 
 Get-NetTCPConnection -State Listen -LocalPort 5900,6080 -ErrorAction SilentlyContinue
 ```
 
+On **Ubuntu**: `pc/linux/uninstall-desktop-view.sh` removes the Desktop View services (it prints how to remove guacd
+and turn off GNOME's RDP server too), `python3 phonebox/restore_config.py phonebox/backups/<file>.json` undoes the
+layout, and `ss -ltn | grep -E ':(4822|5900|6080)\b'` should then print nothing.
+
 ## Project layout
 
 ```
@@ -358,7 +397,11 @@ phonebox-remote-workstation/
 │   ├── toggle_page.py             # "Remote page" button: shows or hides a page from the phone
 │   ├── install-desktop-view.ps1   # one-time admin setup (TightVNC, firewall rule, sign-in task)
 │   ├── uninstall-desktop-view.ps1
-│   ├── linux/                     # Ubuntu Desktop View: x11vnc + desk server as systemd user services
+│   ├── linux/                     # Ubuntu Desktop View (systemd user services)
+│   │   ├── install-desktop-view.sh / uninstall-desktop-view.sh
+│   │   ├── desk_rdp_server.py     # Wayland: Tailscale-only viewer + WebSocket tunnel to guacd (GNOME RDP)
+│   │   ├── guacd-1.6.0-freerdp3-postconnect.patch  # makes guacd 1.6.0 work with FreeRDP 3
+│   │   └── web/                   # desk.html / desk-rdp.js / desk-rdp.css + guacamole-common.js 1.6.0 (Apache-2.0)
 │   ├── noVNC/                     # noVNC 1.7.0 (MPL-2.0) + desk.html / desk.js (the touch viewer)
 │   └── websockify-src/            # websockify 0.13.0 (LGPL-3.0)
 ├── phonebox/

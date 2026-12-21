@@ -2,7 +2,8 @@
   "_about": "Ubuntu (GNOME) versions of the buttons and widgets in layout.json. apply_layout.py uses them on Linux; ids stay the same so the pages need no change.",
   "shortcuts": {
     "terminal": {
-      "cmd": "gnome-terminal"
+      "cmd": "ptyxis",
+      "args": "--new-window"
     },
     "explorer": {
       "cmd": "nautilus"
@@ -26,7 +27,7 @@
     },
     "taskmgr": {
       "label": "Monitor",
-      "cmd": "gnome-system-monitor"
+      "cmd": "resources"
     },
     "k-taskview": {
       "label": "Overview",
@@ -46,13 +47,13 @@
     "k-voice": {
       "label": "Mic mute",
       "icon": "🎙️",
-      "cmd": "pactl",
-      "args": "set-source-mute @DEFAULT_SOURCE@ toggle"
+      "cmd": "wpctl",
+      "args": "set-mute @DEFAULT_AUDIO_SOURCE@ toggle"
     },
     "app-claude": {
       "label": "Claude Code",
-      "cmd": "gnome-terminal",
-      "args": "-- bash -lc claude"
+      "cmd": "ptyxis",
+      "args": "--new-window -- bash -lc claude"
     },
     "k-reloaddesk": {
       "args": "-I {PC_DIR}/reload_desk.py"
