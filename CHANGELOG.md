@@ -12,7 +12,9 @@
     sign-in card back at once. GNOME allows one viewer at a time; a viewer that another device took over waits for
     Retry instead of taking the desktop back by itself.
   * GNOME ends Desktop Sharing while the PC is locked: the viewer asks the server (`GET /pb/locked`), says *The PC is
-    locked* and reconnects by itself after the unlock, instead of showing a blank page. The server allows only Tailscale and loopback clients, the same origin and the
+    locked* and reconnects by itself after the unlock, instead of showing a blank page.
+  * **Unlock PC** from the phone: with the Desktop Sharing login, checked by GNOME (NLA) before the server unlocks
+    the session with `loginctl unlock-session`. Wrong logins leave the PC locked and are rate-limited. The server allows only Tailscale and loopback clients, the same origin and the
     `guacamole` subprotocol, at most 2 tunnels, and forwards only input/clipboard instructions to guacd.
   * `install-desktop-view.sh` picks the route by session type (Wayland: RDP + guacd; Xorg: x11vnc as before) and checks
     GNOME's RDP settings without showing the login. `uninstall-desktop-view.sh` also removes `phonebox-guacd`.

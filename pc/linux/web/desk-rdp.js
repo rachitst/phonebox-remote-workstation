@@ -289,9 +289,9 @@
     }
 
     let unlockTimer = null;
-    function waitForUnlock() {
+    function waitForUnlock(keepMsg) {
         clearTimeout(unlockTimer);
-        showMsg('The PC is locked. GNOME shares the screen again when you unlock it; this reconnects then.');
+        if (!keepMsg) showMsg('The PC is locked. Unlock it here with your Desktop Sharing login, or at the PC; this reconnects then.', true);
         unlockTimer = setTimeout(function check() {
             if (client || !wantConnected || !login) return;
             if (!onScreen || document.hidden) { unlockTimer = setTimeout(check, UNLOCK_POLL_MS); return; }
@@ -302,6 +302,44 @@
                 connectNow();
             });
         }, UNLOCK_POLL_MS);
+    }
+
+    // Unlock: the login goes inside a short tunnel (never in a URL), like a normal connection. The server unlocks only
+    // after GNOME itself has accepted the login; it closes the tunnel with a Guacamole status code as the reason.
+    let unlocking = false;
+    function unlockNow() {
+        if (unlocking || !login) return;
+        unlocking = true;
+        clearTimeout(unlockTimer);
+        showMsg('Unlocking the PC…');
+        let ws;
+        try { ws = new WebSocket(new URL('tunnel', location.href).href.replace(/^http/, 'ws'), 'guacamole'); } catch (_) { ws = null; }
+        if (!ws) { unlocking = false; waitForUnlock(); return; }
+        const enc = (...els) => els.map((e) => { const s = String(e); return [...s].length + '.' + s; }).join(',') + ';';
+        let sent = false;
+        ws.onmessage = () => {
+            if (sent || !login) return;
+            sent = true;
+            const r = sizeRequest();
+            ws.send(enc('', 'pb-unlock', login.user, login.pass, r.w, r.h, r.dpi, PRESETS[preset].depth));
+        };
+        ws.onclose = (e) => {
+            unlocking = false;
+            const code = /^\d+$/.test(e.reason || '') ? Number(e.reason) : null;
+            if (code === 0x0000) { hideMsg(); toast('PC unlocked'); wantConnected = true; setTimeout(() => { if (!client) connectNow(); }, 1200); return; }
+            if (code === 0x0301 || code === 0x0303) {
+                login.pass = '';
+                login = null;
+                wantConnected = false;
+                hideMsg();
+                showStart('Wrong username or password. The PC stays locked.');
+                return;
+            }
+            if (code === 0x031D) showMsg('Too many tries. Wait a few minutes, or unlock at the PC.', true);
+            else if (code === 0x0202) showMsg('GNOME did not answer in time. The PC is still locked.', true);
+            else showMsg('Could not unlock the PC. It is still locked.', true);
+            waitForUnlock(true);
+        };
     }
 
     function afterEnd(code, wasLive) {
@@ -415,7 +453,8 @@
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => { toastEl.hidden = true; }, 1800);
     }
-    function showMsg(text) { msgText.textContent = text; msg.hidden = false; }
+    let unlockBtn;
+    function showMsg(text, locked) { msgText.textContent = text; unlockBtn.hidden = !locked; msg.hidden = false; }
     function hideMsg() { msg.hidden = true; }
 
     function setConn(s) {
@@ -576,7 +615,9 @@
     function buildMsg() {
         const close = button('✕', '', hideMsg, 'Close message');
         const retry = button('Retry', '', () => { hideMsg(); reconnect(); });
-        msg.append(msgText, retry, close);
+        unlockBtn = button('Unlock PC', 'pb-go', unlockNow, 'Unlock the PC with your Desktop Sharing login');
+        unlockBtn.hidden = true;
+        msg.append(msgText, unlockBtn, retry, close);
     }
 
     function buildClip() {

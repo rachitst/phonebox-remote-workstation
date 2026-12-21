@@ -298,9 +298,14 @@ page overview's computer row. Each PC has its own PhoneBox, so each gets the lay
      Screenshot), Low data / Balanced / Sharp, Fit or 1:1, clipboard, and page buttons. It pauses off screen and
      reconnects by itself. GNOME takes one viewer at a time: opening Desktop View on a second phone takes it over, and
      the first one says so and waits (Retry takes it back) instead of taking it back by itself.
-   * **Locked PC:** GNOME ends Desktop Sharing when the PC locks and refuses it until you unlock it at the PC, so the
-     phone cannot show or unlock the lock screen. The viewer says *The PC is locked* and reconnects by itself after
-     the unlock. Sleep is off (Settings → Power) so the PC stays reachable.
+   * **Locked PC:** GNOME ends Desktop Sharing when the PC locks and refuses it until the unlock, so the phone cannot
+     show the lock screen. The viewer says *The PC is locked*, offers **Unlock PC**, and reconnects by itself once the
+     PC is unlocked (from the phone or at the PC). Unlock PC sends your Desktop Sharing login through the tunnel; the
+     server connects with NLA required, so GNOME checks the login, and it unlocks the session
+     (`loginctl unlock-session`) only after GNOME has accepted it. A wrong login leaves the PC locked; one try every
+     3 s, and 3 wrong logins block unlocking for 5 minutes. Anyone with the Desktop Sharing login can therefore
+     unlock this PC over Tailscale, just as they can already see and control it. Keep sleep off (Settings → Power)
+     so the PC stays reachable.
    * On an **Xorg** session the installer uses the older route instead: `sudo apt install x11vnc`,
      `x11vnc -storepasswd`, then the same script (x11vnc on `127.0.0.1:5900` + noVNC, services `phonebox-vnc`,
      `phonebox-desk`).

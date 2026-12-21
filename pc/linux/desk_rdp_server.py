@@ -16,6 +16,11 @@ On Wayland there is no X11 screen for x11vnc, so this route uses GNOME's own RDP
     carry X-PhoneBox-Desk: 1, which another web page cannot send here without a CORS preflight this server never answers.
   - GET /pb/locked (same header) answers {"locked": true|false}: GNOME ends Desktop Sharing while the screen is locked
     and refuses it until it is unlocked, so the viewer asks this to say so and to reconnect after the unlock.
+  - "pb-unlock" (sent inside the tunnel like pb-connect, with the same login) unlocks the locked screen, but only after
+    GNOME has accepted that login: the server connects through guacd with NLA required, and GNOME checks the
+    username and password before it refuses a locked session. Only that refusal counts as a correct login; a wrong
+    login, no answer or any other result leaves the PC locked. At most one try every 3 s, and 3 wrong logins block
+    unlocking for 5 minutes.
 
 The RDP hop runs on this PC only (127.0.0.1:3389) and skips the certificate check (GNOME's self-signed certificate);
 the phone's hop runs inside Tailscale's encrypted tunnel.
@@ -50,14 +55,53 @@ PAGE_STEPS = {"/pb/page/next": "/api/goto/next", "/pb/page/prev": "/api/goto/pre
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 # Guacamole status codes (guacamole-common-js Guacamole.Status.Code), sent as the WebSocket close reason
-SERVER_BUSY, UPSTREAM_TIMEOUT, UPSTREAM_ERROR = 0x0201, 0x0202, 0x0203
+SUCCESS, SERVER_BUSY, UPSTREAM_TIMEOUT, UPSTREAM_ERROR = 0x0000, 0x0201, 0x0202, 0x0203
 UPSTREAM_NOT_FOUND, CLIENT_BAD_REQUEST, CLIENT_TIMEOUT = 0x0207, 0x0300, 0x0308
+CLIENT_UNAUTHORIZED, CLIENT_FORBIDDEN, CLIENT_TOO_MANY = 0x0301, 0x0303, 0x031D
+SESSION_CONFLICT, SESSION_CLOSED = 0x0209, 0x020B   # GNOME refusing or ending a session (one viewer; locked screen)
+
+UNLOCK_CHECK_SECONDS = 12     # how long GNOME may take to accept the login and refuse the locked session
+UNLOCK_MIN_GAP = 3            # seconds between unlock tries
+UNLOCK_MAX_FAILS, UNLOCK_BLOCK_SECONDS = 3, 300
 
 # what the page may send to guacd; everything else is dropped
 PASS_TO_GUACD = {"key", "mouse", "touch", "size", "sync", "nop", "clipboard", "blob", "end", "ack", "disconnect"}
 
 log = logging.getLogger("desk")
 tunnels = threading.BoundedSemaphore(MAX_TUNNELS)
+
+
+class UnlockLimit:
+    """Rate limit for unlock tries (wrong logins block unlocking for a while)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.last = 0.0
+        self.fails = 0
+        self.blocked_until = 0.0
+
+    def try_start(self):
+        with self.lock:
+            now = time.monotonic()
+            if now < self.blocked_until or now - self.last < UNLOCK_MIN_GAP:
+                return False
+            self.last = now
+            return True
+
+    def failed(self):
+        with self.lock:
+            self.fails += 1
+            if self.fails >= UNLOCK_MAX_FAILS:
+                self.fails = 0
+                self.blocked_until = time.monotonic() + UNLOCK_BLOCK_SECONDS
+                log.warning("%d wrong logins: unlocking blocked for %d s", UNLOCK_MAX_FAILS, UNLOCK_BLOCK_SECONDS)
+
+    def succeeded(self):
+        with self.lock:
+            self.fails = 0
+
+
+unlock_limit = UnlockLimit()
 
 
 # ---------------------------------------------------------------- Guacamole protocol
@@ -217,8 +261,14 @@ class Tunnel:
         self.ws.sock.settimeout(WS_IDLE_SECONDS)
         # the first instruction opens the tunnel in the page (Guacamole.WebSocketTunnel waits for its UUID)
         self.ws.send_text(instruction("", str(uuid.uuid4())))
-        request = self.wait_for_request()
+        kind, request = self.wait_for_request()
         if request is None:
+            return
+        if kind == "pb-unlock":
+            try:
+                self.unlock(request)
+            finally:
+                request.clear()
             return
         try:
             self.guacd, leftover = self.handshake(request)
@@ -250,7 +300,8 @@ class Tunnel:
             self.close_guacd()
 
     def wait_for_request(self):
-        """Answers the page's pings until it sends pb-connect: (username, password, width, height, dpi, depth)."""
+        """Answers the page's pings until it sends pb-connect or pb-unlock (username, password, width, height, dpi,
+        depth); returns (kind, request), or (None, None) if the page left or sent something invalid."""
         splitter = Splitter()
         deadline = time.monotonic() + WS_IDLE_SECONDS
         while time.monotonic() < deadline:
@@ -260,7 +311,7 @@ class Tunnel:
             for raw, el in splitter.feed(text):
                 if el[:2] == ["", "ping"]:
                     self.ws.send_text(raw)
-                elif el[:2] == ["", "pb-connect"]:
+                elif el[:2] in (["", "pb-connect"], ["", "pb-unlock"]):
                     try:
                         width, height, dpi, depth = (int(v) for v in el[4:8])
                         valid = (len(el) == 8 and 320 <= width <= 8192 and 240 <= height <= 8192 and 48 <= dpi <= 480
@@ -269,11 +320,75 @@ class Tunnel:
                         valid = False
                     if not valid:
                         self.ws.close(CLIENT_BAD_REQUEST)
-                        return None
-                    return {"username": el[2], "password": el[3], "width": str(width), "height": str(height),
-                            "dpi": str(dpi), "color-depth": str(depth)}
+                        return None, None
+                    return el[1], {"username": el[2], "password": el[3], "width": str(width), "height": str(height),
+                                   "dpi": str(dpi), "color-depth": str(depth)}
         self.ws.close(CLIENT_TIMEOUT)
-        return None
+        return None, None
+
+    def unlock(self, request):
+        """Unlocks the locked screen once GNOME has accepted the login (see the module notes). Closes the tunnel with
+        SUCCESS when the screen is unlocked; otherwise with the reason, and the screen stays locked."""
+        if not unlock_limit.try_start():
+            self.ws.close(CLIENT_TOO_MANY)
+            return
+        if screen_locked() is not True:
+            self.ws.close(SUCCESS)  # nothing to unlock
+            return
+        request["security"] = "nla"  # the login must be checked by GNOME (NLA), never skipped
+        try:
+            self.guacd, leftover = self.handshake(request)
+        except Exception as e:  # noqa: BLE001
+            log.warning("unlock: guacd handshake failed: %s", e)
+            self.ws.close(UPSTREAM_ERROR)
+            return
+        verdict = None
+        try:
+            self.guacd.settimeout(1)
+            splitter, decoder = Splitter(), leftover[1]
+            pending = splitter.feed(leftover[0])
+            deadline = time.monotonic() + UNLOCK_CHECK_SECONDS
+            while verdict is None and time.monotonic() < deadline:
+                for _, el in pending:
+                    if el and el[0] == "error":
+                        code = int(el[2]) if len(el) > 2 and el[2].isdigit() else UPSTREAM_ERROR
+                        verdict = "accepted" if code in (SESSION_CLOSED, SESSION_CONFLICT) else code
+                        break
+                    if el and el[0] in PICTURE:
+                        verdict = "already-unlocked"  # a picture means GNOME is sharing: the screen is not locked
+                        break
+                pending = []
+                if verdict is None:
+                    try:
+                        data = self.guacd.recv(65536)
+                    except socket.timeout:
+                        continue
+                    if not data:
+                        verdict = UPSTREAM_ERROR
+                        break
+                    pending = splitter.feed(decoder.decode(data))
+        except (OSError, ValueError) as e:
+            log.warning("unlock: reading guacd failed: %s", e)
+            verdict = UPSTREAM_ERROR
+        finally:
+            self.close_guacd()
+        if verdict is None:
+            log.warning("unlock from %s: GNOME did not answer within %d s; still locked", self.peer, UNLOCK_CHECK_SECONDS)
+            self.ws.close(UPSTREAM_TIMEOUT)
+        elif verdict == "already-unlocked":
+            self.ws.close(SUCCESS)
+        elif verdict == "accepted":
+            unlock_limit.succeeded()
+            ok = unlock_session()
+            log.warning("unlock from %s: login accepted by GNOME; screen %s", self.peer, "unlocked" if ok else "NOT unlocked")
+            self.ws.close(SUCCESS if ok else UPSTREAM_ERROR)
+        else:
+            if verdict in (CLIENT_UNAUTHORIZED, CLIENT_FORBIDDEN):
+                unlock_limit.failed()
+                log.warning("unlock from %s refused: wrong login", self.peer)
+            else:
+                log.warning("unlock from %s: GNOME answered %#06x; still locked", self.peer, verdict)
+            self.ws.close(verdict)
 
     def handshake(self, request):
         sock = socket.create_connection(self.guacd_addr, timeout=10)
@@ -386,6 +501,24 @@ def screen_locked():
     except (OSError, subprocess.TimeoutExpired):
         return None
     return True if out == "(true,)" else False if out == "(false,)" else None
+
+
+def unlock_session():
+    """Unlocks this user's graphical session (logind asks GNOME to drop its lock screen); True once unlocked."""
+    try:
+        sid = subprocess.run(["loginctl", "show-user", str(os.getuid()), "-p", "Display", "--value"],
+                             capture_output=True, text=True, timeout=5).stdout.strip()
+        if not sid or not sid.replace("-", "").isalnum():
+            return False
+        if subprocess.run(["loginctl", "unlock-session", sid], capture_output=True, timeout=5).returncode != 0:
+            return False
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    for _ in range(10):
+        if screen_locked() is False:
+            return True
+        time.sleep(0.3)
+    return False
 
 
 class DeskHandler(SimpleHTTPRequestHandler):
