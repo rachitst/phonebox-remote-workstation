@@ -1,0 +1,73 @@
+{
+  "_about": "Ubuntu (GNOME) versions of the buttons and widgets in layout.json. apply_layout.py uses them on Linux; ids stay the same so the pages need no change.",
+  "shortcuts": {
+    "terminal": {
+      "cmd": "gnome-terminal"
+    },
+    "explorer": {
+      "cmd": "nautilus"
+    },
+    "vscode": {
+      "cmd": "code"
+    },
+    "browser": {
+      "cmd": "xdg-open",
+      "args": "https://github.com"
+    },
+    "calc": {
+      "cmd": "gnome-calculator"
+    },
+    "settings": {
+      "cmd": "gnome-control-center"
+    },
+    "snip": {
+      "cmd": "builtin:keys",
+      "args": "printscreen"
+    },
+    "taskmgr": {
+      "label": "Monitor",
+      "cmd": "gnome-system-monitor"
+    },
+    "k-taskview": {
+      "label": "Overview",
+      "args": "win+s"
+    },
+    "k-deskl": {
+      "args": "ctrl+alt+left"
+    },
+    "k-deskr": {
+      "args": "ctrl+alt+right"
+    },
+    "k-cliphist": {
+      "label": "Screenshot",
+      "icon": "📸",
+      "args": "printscreen"
+    },
+    "k-voice": {
+      "label": "Mic mute",
+      "icon": "🎙️",
+      "cmd": "pactl",
+      "args": "set-source-mute @DEFAULT_SOURCE@ toggle"
+    },
+    "app-claude": {
+      "label": "Claude Code",
+      "cmd": "gnome-terminal",
+      "args": "-- bash -lc claude"
+    },
+    "k-reloaddesk": {
+      "args": "-I {PC_DIR}/reload_desk.py"
+    },
+    "k-remotepage": {
+      "args": "-I {PC_DIR}/toggle_page.py remote"
+    }
+  },
+  "widgets": {
+    "sys-net/sn-netinfo": {
+      "command": "ssid=$(nmcli -t -f active,ssid dev wifi 2>/dev/null | awk -F: '$1==\"yes\"{print $2; exit}'); sig=$(nmcli -t -f active,signal dev wifi 2>/dev/null | awk -F: '$1==\"yes\"{print $2; exit}'); ip=$(ip -4 -o addr show scope global 2>/dev/null | awk '$2!=\"tailscale0\"{print $4; exit}' | cut -d/ -f1); gw=$(ip route show default 2>/dev/null | awk '{print $3; exit}'); ts=$(tailscale ip -4 2>/dev/null | head -1); echo \"Wi-Fi: ${ssid:-not on Wi-Fi}${sig:+ ($sig%)}\"; echo \"LAN IP: ${ip:-none}\"; echo \"Gateway: ${gw:-none}\"; echo \"Tailscale: ${ts:-not connected}\""
+    },
+    "sys-net/sn-power": {
+      "title": "Power & OS",
+      "command": "b=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1); if [ -n \"$b\" ]; then echo \"Battery: $(cat $b/capacity)%\"; echo \"Power: $(cat $b/status)\"; else echo \"Battery: none (desktop)\"; fi; . /etc/os-release; echo \"$PRETTY_NAME\"; echo \"Plan: $(powerprofilesctl get 2>/dev/null || echo n/a)\""
+    }
+  }
+}

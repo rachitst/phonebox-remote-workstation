@@ -256,6 +256,27 @@ in a terminal.
 2. Enter the VNC password. Your PC screen appears.
 3. To test: swipe to another page and back. It pauses and comes back without asking again.
 
+## Ubuntu (second PC)
+
+The same 7 pages also install on Ubuntu (GNOME). The phone then switches between the Windows and Ubuntu PCs from the
+page overview's computer row. Each PC has its own PhoneBox, so each gets the layout once.
+
+1. Install Tailscale and PhoneBox (`setup.sh`, as yourself; no adb), turn on Wi-Fi in PhoneBox's settings and pair
+   each phone with its pairing QR code.
+2. Desktop View (optional; needs **Ubuntu on Xorg**):
+   ```sh
+   sudo apt install x11vnc
+   x11vnc -storepasswd
+   ./pc/linux/install-desktop-view.sh
+   ```
+   It runs x11vnc on `127.0.0.1:5900` only and the viewer on the Tailscale address only, as systemd user services
+   (`phonebox-vnc`, `phonebox-desk`). `pc/linux/uninstall-desktop-view.sh` removes them.
+3. The layout: `python3 phonebox/apply_layout.py --dry`, then without `--dry`. On Linux it uses
+   `phonebox/layout-linux.json`: GNOME Terminal, Files, System Monitor, Settings, Screenshot, Overview, virtual desktops
+   with Ctrl+Alt+arrows, mic mute with `pactl`, and Linux commands on the Network page.
+4. Claude Code questions: in PhoneBox's settings turn on **Claude Code permission prompts** (Install hook) and **Answer
+   Claude Code's questions on the phone**, then start a new `claude` session.
+
 ## Using it
 
 | Do this | How |
@@ -337,11 +358,13 @@ phonebox-remote-workstation/
 │   ├── toggle_page.py             # "Remote page" button: shows or hides a page from the phone
 │   ├── install-desktop-view.ps1   # one-time admin setup (TightVNC, firewall rule, sign-in task)
 │   ├── uninstall-desktop-view.ps1
+│   ├── linux/                     # Ubuntu Desktop View: x11vnc + desk server as systemd user services
 │   ├── noVNC/                     # noVNC 1.7.0 (MPL-2.0) + desk.html / desk.js (the touch viewer)
 │   └── websockify-src/            # websockify 0.13.0 (LGPL-3.0)
 ├── phonebox/
 │   ├── layout.json                # the 7 pages (Remote hidden at first) and their 32 buttons
-│   ├── apply_layout.py            # installs the layout (with a backup)
+│   ├── layout-linux.json          # Ubuntu versions of the buttons and Network widgets
+│   ├── apply_layout.py            # installs the layout (with a backup); Windows or Linux
 │   └── restore_config.py          # puts a backup back
 └── docs/screenshots/
 ```

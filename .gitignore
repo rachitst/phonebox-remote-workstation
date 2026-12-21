@@ -17,3 +17,4 @@ phonebox/backups/
 .idea/
 Thumbs.db
 .DS_Store
+pc/*.log

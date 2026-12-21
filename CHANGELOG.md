@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 (2026-12-21)
+
+* **Ubuntu support.** `apply_layout.py` installs the same 7 pages on Linux, with Ubuntu (GNOME) programs and keys on the
+  buttons (`phonebox/layout-linux.json`) and Linux commands on the Network page. `--os windows|linux` picks by hand.
+* **Desktop View on Ubuntu:** `pc/linux/install-desktop-view.sh` runs x11vnc on 127.0.0.1 only and the viewer on the
+  Tailscale address only, as systemd user services; `uninstall-desktop-view.sh` removes them. Needs an Xorg session.
+* Tested PhoneBox versions: 0.11.7 and 0.11.8.
+
 ## 1.1.0 (2026-12-19)
 
 * **Desktop View fills the whole page.** The 12 window keys moved into a drawer on the left edge (the › tab), with

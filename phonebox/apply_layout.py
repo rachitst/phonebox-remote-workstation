@@ -11,7 +11,11 @@ What it changes, through PhoneBox's local settings API (http://127.0.0.1:8765, t
   * display: theme, accent, page bar and font from layout.json.
 Nothing else is touched: Claude Code hooks, rules, pairing, approvals and every other setting stay as they are.
 
-The Desktop page shows http://<this PC's Tailscale IPv4>:6080/desk.html, served by pc/bridge.py.
+The Desktop page shows http://<this PC's Tailscale IPv4>:6080/desk.html, served by pc/bridge.py on Windows and by
+pc/linux/install-desktop-view.sh's services on Ubuntu.
+
+On Linux it also reads layout-linux.json: the same pages, with Ubuntu (GNOME) programs and keys on the buttons and
+Linux commands in the Network page's two text widgets. Pass --os windows or --os linux to choose by hand.
 """
 import argparse
 import copy
@@ -25,7 +29,7 @@ import urllib.request
 API = "http://127.0.0.1:8765/api/settings"
 INFO = "http://127.0.0.1:8765/api/info"
 # /api/settings follows the panel and can change between PhoneBox versions, so only these are applied without --force.
-TESTED_VERSIONS = {"0.11.7"}
+TESTED_VERSIONS = {"0.11.7", "0.11.8"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 TAILSCALE = r"C:\Program Files\Tailscale\tailscale.exe"
 
@@ -58,9 +62,27 @@ def tailscale_ip():
 
 
 def pythonw():
-    """pythonw.exe next to the Python running this script (no console window for the PC-side buttons)."""
+    """pythonw.exe next to the Python running this script (no console window for the PC-side buttons); on Linux python3."""
+    if os.name != "nt":
+        return sys.executable or "python3"
     w = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     return w if os.path.exists(w) else "pythonw.exe"
+
+
+def for_linux(layout, over):
+    """layout.json with the Ubuntu buttons and widget options from layout-linux.json put over it (same ids)."""
+    layout = copy.deepcopy(layout)
+    by_id = {s["id"]: s for s in layout["shortcuts"]}
+    for sid, fields in over.get("shortcuts", {}).items():
+        assert sid in by_id, f"layout-linux.json changes a button layout.json does not have: {sid}"
+        by_id[sid].update(fields)
+        if "cmd" in fields and not fields["cmd"].startswith("builtin:") and "args" not in fields:
+            by_id[sid].pop("args", None)  # a program that replaced a key combo takes no key arguments
+    widgets = {f"{p['id']}/{w['id']}": w for p in layout["pages"] for w in p["widgets"]}
+    for key, opts in over.get("widgets", {}).items():
+        assert key in widgets, f"layout-linux.json changes a widget layout.json does not have: {key}"
+        widgets[key].setdefault("options", {}).update(opts)
+    return layout
 
 
 def build(cfg, layout, desk_url):
@@ -109,13 +131,19 @@ def main():
     ap.add_argument("--dry", action="store_true", help="show the plan, change nothing")
     ap.add_argument("--desk-url", help="Desktop View address (default: http://<Tailscale IPv4>:6080/desk.html)")
     ap.add_argument("--force", action="store_true", help="apply even on an untested PhoneBox version")
+    ap.add_argument("--os", choices=["windows", "linux"], help="which computer's buttons to install (default: this one's)")
     args = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
     with open(os.path.join(HERE, "layout.json"), encoding="utf-8") as f:
         layout = json.load(f)
+    target = args.os or ("windows" if os.name == "nt" else "linux")
+    if target == "linux":
+        with open(os.path.join(HERE, "layout-linux.json"), encoding="utf-8") as f:
+            layout = for_linux(layout, json.load(f))
     check(layout)
+    print("Buttons for:", "Ubuntu / Linux" if target == "linux" else "Windows")
 
     desk_url = args.desk_url
     if not desk_url:
