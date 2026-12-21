@@ -3,6 +3,10 @@ crashed (SIGSEGV in gdi_init_ex) before connecting, because FreeRDP 3 creates th
 PreConnect callback, where guacd calls gdi_init(). This moves the GDI setup into a PostConnect callback, as
 FreeRDP 3's own clients do. Channel loading stays in PreConnect.
 
+Upstream has fixed this the same way: GUACAMOLE-2328 (https://issues.apache.org/jira/browse/GUACAMOLE-2328),
+apache/guacamole-server PR #713, in guacamole-server 1.6.1. Once 1.6.1 is released, build that instead and skip
+this patch; it is only needed for the 1.6.0 release.
+
 Apply in the unpacked guacamole-server-1.6.0 folder before ./configure:
   patch -p1 < guacd-1.6.0-freerdp3-postconnect.patch
 
